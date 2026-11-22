@@ -5,6 +5,16 @@ import { isENVDev } from "@calcom/lib/env";
 
 import { getAdditionalEmailHeaders } from "./getAdditionalEmailHeaders";
 
+// Serializes a nodemailer Address object or plain string to RFC 5322 format.
+// mail.normalize() returns Address objects ({name, address}) for from/to fields;
+// Resend's API requires plain strings like "Name <email@example.com>".
+function formatAddress(addr: { name?: string; address?: string } | string | null | undefined): string {
+  if (!addr) return "";
+  if (typeof addr === "string") return addr;
+  if (addr.name) return `${addr.name} <${addr.address}>`;
+  return addr.address || "";
+}
+
 function detectTransport(): SendmailTransport.Options | SMTPConnection.Options | string | object {
   if (process.env.RESEND_API_KEY) {
     // Use Resend HTTP API instead of SMTP to bypass Railway's outbound SMTP port block (25, 465, 587).
@@ -17,6 +27,10 @@ function detectTransport(): SendmailTransport.Options | SMTPConnection.Options |
         mail.normalize(async (err: Error | null, data: any) => {
           if (err) return callback(err);
           try {
+            // Serialize Address objects to plain strings; Resend requires "Name <email>" format.
+            const from = formatAddress(data.from);
+            const toRaw = Array.isArray(data.to) ? data.to : [data.to];
+            const to = toRaw.map(formatAddress).filter(Boolean);
             const response = await fetch("https://api.resend.com/emails", {
               method: "POST",
               headers: {
@@ -24,8 +38,8 @@ function detectTransport(): SendmailTransport.Options | SMTPConnection.Options |
                 "Content-Type": "application/json",
               },
               body: JSON.stringify({
-                from: data.from,
-                to: Array.isArray(data.to) ? data.to : [data.to],
+                from,
+                to,
                 subject: data.subject,
                 html: data.html,
                 text: data.text,
