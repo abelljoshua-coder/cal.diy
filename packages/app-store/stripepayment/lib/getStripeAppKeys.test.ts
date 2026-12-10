@@ -4,6 +4,8 @@ import getAppKeysFromSlug from "../../_utils/getAppKeysFromSlug";
 import { getStripeAppKeys } from "./getStripeAppKeys";
 
 vi.mock("../../_utils/getAppKeysFromSlug", () => ({ default: vi.fn() }));
+const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
+vi.mock("@calcom/lib/logger", () => ({ default: { getSubLogger: () => ({ warn }) } }));
 
 const stored = {
   client_id: "ca_stored",
@@ -58,6 +60,25 @@ describe("getStripeAppKeys", () => {
 
   it("still rejects a non-sk_ secret when nothing overrides it", async () => {
     await expect(getStripeAppKeys()).rejects.toThrow();
+  });
+
+  it("strips quotes and spaces pasted around a value", async () => {
+    process.env.NEXT_PUBLIC_STRIPE_PUBLIC_KEY = ' "pk_live_quoted" \n';
+    process.env.STRIPE_PRIVATE_KEY = "'sk_live_single'";
+    const keys = await getStripeAppKeys();
+    expect(keys.public_key).toBe("pk_live_quoted");
+    expect(keys.client_secret).toBe("sk_live_single");
+  });
+
+  it("keeps the stored key and names the variable when the env value has the wrong prefix", async () => {
+    warn.mockClear();
+    process.env.STRIPE_PRIVATE_KEY = "sk_live_new";
+    process.env.NEXT_PUBLIC_STRIPE_PUBLIC_KEY = "sk_live_pasted_in_the_wrong_box";
+    const keys = await getStripeAppKeys();
+    expect(keys.public_key).toBe("pk_stored");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain("NEXT_PUBLIC_STRIPE_PUBLIC_KEY");
+    expect(warn.mock.calls[0][0]).not.toContain("sk_live_pasted");
   });
 
   it("ignores empty environment variables", async () => {
