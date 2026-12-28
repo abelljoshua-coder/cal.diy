@@ -27,6 +27,16 @@ type PaymentPageProps = {
   user?: { name?: string | null; username?: string | null } | null;
 };
 
+const StripePaymentComponent = dynamic(
+  () =>
+    import("@calcom/web/components/apps/stripepayment/StripePaymentComponent").then(
+      (m) => m.StripePaymentComponent
+    ),
+  {
+    ssr: false,
+  }
+);
+
 const PaypalPaymentComponent = dynamic(
   () =>
     import("@calcom/web/components/apps/paypal/PaypalPaymentComponent").then((m) => m.PaypalPaymentComponent),
@@ -157,7 +167,19 @@ const PaymentPage: FC<PaymentPageProps> = (props) => {
                     <div className="mt-4 text-center text-default dark:text-gray-300">{t("paid")}</div>
                   )}
                   {props.payment.appId === "stripe" && !props.payment.success && (
-                    <div>{/* StripePaymentComponent removed */}</div>
+                    <>
+                      {props.clientSecret && typeof props.payment.data.stripe_publishable_key === "string" ? (
+                        <StripePaymentComponent
+                          clientSecret={props.clientSecret}
+                          publishableKey={props.payment.data.stripe_publishable_key}
+                          bookingUid={props.booking.uid}
+                        />
+                      ) : (
+                        <p role="alert" className="mt-4 text-center text-error">
+                          {t("something_went_wrong")}
+                        </p>
+                      )}
+                    </>
                   )}
                   {props.payment.appId === "paypal" && !props.payment.success && (
                     <PaypalPaymentComponent payment={props.payment} />
